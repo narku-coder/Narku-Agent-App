@@ -1,6 +1,7 @@
 import os
 import requests
 import json
+import litellm
 
 from flask import Flask, render_template, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
@@ -208,18 +209,18 @@ def query_database(sql_query: str) -> str:
     
      
 # --- AGENT SETUP ---
-USE_LOCAL = True  # Set to False for Google AI Studio free tier
 
-if USE_LOCAL:
-    model = LiteLLMModel(
-        model_id="ollama_chat/qwen2.5:7b",
-        api_base="http://localhost:11434",
-    )
-else:
-    model = LiteLLMModel(
-        model_id="gemini/gemini-2.5-flash",
-        api_key=GEMINI_API_KEY,
-    )
+litellm.model_fallbacks = [
+    {"model": "groq/openai/gpt-oss-120b", "api_key": os.getenv("GROG_API_KEY")},
+]
+
+model = LiteLLMModel(
+    model_id="gemini/gemini-4-hydrogen",
+    api_key=os.getenv("GEMINI_API_KEY"),
+    fallbacks=[
+        {"model": "groq/openai/gpt-oss-120b", "api_key": os.getenv("GROQ_API_KEY")},
+    ],
+)
 
 agent = ToolCallingAgent(
     tools=[
