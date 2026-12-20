@@ -220,33 +220,30 @@ def query_database(sql_query: str) -> str:
      
 # --- AGENT SETUP ---
 
-litellm.model_fallbacks = [
-    {"model": "groq/openai/gpt-oss-120b", "api_key": os.getenv("GROG_API_KEY")},
+ tools_list = [
+    get_my_files,
+    tavily_search,
+    get_weather_info,
+    get_stock_price,
+    currency_exchange_tool,
+    get_dnd_info,
+    query_database,
 ]
 
-model = LiteLLMModel(
+primary_model = LiteLLMModel(
     model_id="gemini/gemini-4-hydrogen",
     api_key=os.getenv("GEMINI_API_KEY"),
-    fallbacks=[
-        {"model": "groq/openai/gpt-oss-120b", "api_key": os.getenv("GROQ_API_KEY")},
-    ],
 )
 
-agent = ToolCallingAgent(
-    tools=[
-        get_my_files,
-        tavily_search,
-        get_weather_info,
-        get_stock_price,
-        currency_exchange_tool,
-        get_dnd_info,
-        query_database,
-    ],
-    model=model,
-    add_base_tools=True,
+fallback_model = LiteLLMModel(
+    model_id="groq/openai/gpt-oss-120b",
+    api_key=os.getenv("GROQ_API_KEY"),
 )
 
-brain = AgentBrain(model=model, memory_dir="memory", max_window=6)
+primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True)
+fallback_agent = ToolCallingAgent(tools=tools_list, model=fallback_model, add_base_tools=True)
+
+brain = AgentBrain(model=primary_model, memory_dir="memory", max_window=6)
 
 # --- WEB ROUTES ---
 @app.route('/')
@@ -262,20 +259,21 @@ def ask_agent():
         return jsonify({"response": "Please enter a valid query."})
 
     try:
-        # 1. Build memory-aware prompt (core .md files + summary + last 6 turns)
         full_prompt = brain.build_prompt(user_input)
 
-        # 2. Run the ToolCallingAgent
-        agent_response = agent.run(full_prompt)
-        response_string = str(agent_response)
+        try:
+            agent_response = primary_agent.run(full_prompt)
+        except Exception as primary_err:
+            print(f"[Fallback] Primary model failed ({primary_err}). Switching to Groq...")
+            agent_response = fallback_agent.run(full_prompt)
 
-        # 3. Save turn (and auto-compress when window fills)
+        response_string = str(agent_response)
         brain.save_turn(user_input, response_string)
 
         return jsonify({"response": response_string})
 
     except Exception as e:
-        return jsonify({"response": f"An error occurred: {str(e)}"})
+        return jsonify({"response": f"An error occurred on both models: {str(e)}"})
 
 # Add a route to clear memory so you can start over
 @app.route('/reset', methods=['POST'])
