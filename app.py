@@ -220,7 +220,7 @@ def query_database(sql_query: str) -> str:
      
 # --- AGENT SETUP ---
 
- tools_list = [
+tools_list = [
     get_my_files,
     tavily_search,
     get_weather_info,
