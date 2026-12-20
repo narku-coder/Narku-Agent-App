@@ -6,6 +6,7 @@ from flask import Flask, render_template, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from smolagents import ToolCallingAgent, LiteLLMModel, tool 
 from sqlalchemy import text
+from brain import AgentBrain
 
 app = Flask(__name__)
 
@@ -14,10 +15,9 @@ os.environ["OPENAI_API_KEY"] = os.getenv("OPENAI_API_KEY")
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
 STOCK_API_KEY = os.getenv("STOCK_API_KEY")  
 WEATHER_API_KEY = os.getenv("WEATHER_API_KEY")
-app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv("NEON_DATABASE_URL")
+NEON_DATABASE_URL = os.getenv("NEON_DATABASE_URL")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")  
 
-# Optional but recommended: suppresses a warning about tracking modifications
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
 
@@ -82,7 +82,6 @@ def get_weather_info(city: str) -> str:
     Returns:
         str: A description of the current weather and temperature in the city.
     """
-    api_key = "35fb9b66355042c654d8b3d3ceb18eba"
     url = f"http://api.openweathermap.org/data/2.5/weather?q={city}&appid={WEATHER_API_KEY}&units=metric"
     try:
         response = requests.get(url)
@@ -181,23 +180,13 @@ def get_dnd_info(category: str, item_name: str = None) -> str:
 @tool
 def query_database(sql_query: str) -> str:
     """
-    Executes a SQL query on the connected PostgreSQL database.
-    
-    CRITICAL SCHEMA RULES:
-    - If the user asks about books, you MUST query the 'booktable'. 
-      (Assume columns: book_id, title, author, publisher, year_published)
-    - If the user asks about CDs, music, or albums, you MUST query the 'cdtable'.
-      (Assume columns: cd_id, title, artist, label, year_released)
-    - Do not invent tables or columns. Only use the ones listed above.
-
-    IMPORTANT: PostgreSQL is case-sensitive. You MUST use the ILIKE operator instead of '=' 
-    for all string comparisons (e.g., SELECT title FROM booktable WHERE author ILIKE '%Tolkien%').
+    Executes a SQL query on the connected Neon PostgreSQL database.
     
     Args:
-        sql_query: The raw SQL query to execute (e.g., 'SELECT title FROM booktable WHERE author = \'Tolkien\'').
+        sql_query: The raw SQL query to execute (e.g., 'SELECT * FROM users').
         
     Returns:
-        str: A string representation of the data returned by the database.
+        str: A string representation of the data returned by the database, or an error message.
     """
     try:
         # We need the app_context because SQLAlchemy requires it to execute queries outside of web routes
@@ -219,12 +208,34 @@ def query_database(sql_query: str) -> str:
     
      
 # --- AGENT SETUP ---
-model = LiteLLMModel(model_id="gpt-4o-mini", api_base="https://api.openai.com/v1")
+USE_LOCAL = True  # Set to False for Google AI Studio free tier
+
+if USE_LOCAL:
+    model = LiteLLMModel(
+        model_id="ollama_chat/qwen2.5:7b",
+        api_base="http://localhost:11434",
+    )
+else:
+    model = LiteLLMModel(
+        model_id="gemini/gemini-2.5-flash",
+        api_key=GEMINI_API_KEY,
+    )
+
 agent = ToolCallingAgent(
-    tools=[get_my_files, tavily_search, get_weather_info, get_stock_price, currency_exchange_tool, get_dnd_info, query_database],
+    tools=[
+        get_my_files,
+        tavily_search,
+        get_weather_info,
+        get_stock_price,
+        currency_exchange_tool,
+        get_dnd_info,
+        query_database,
+    ],
     model=model,
-    add_base_tools=True
+    add_base_tools=True,
 )
+
+brain = AgentBrain(model=model, memory_dir="memory", max_window=6)
 
 # --- WEB ROUTES ---
 @app.route('/')
@@ -238,35 +249,17 @@ def ask_agent():
     user_input = request.form.get('query')
     if not user_input:
         return jsonify({"response": "Please enter a valid query."})
-    
+
     try:
-        # 1. Construct the Context from History
-        # We format previous messages so the AI knows what happened before.
-        history_text = ""
-        for turn in conversation_history:
-            history_text += f"User: {turn['user']}\nAI: {turn['ai']}\n"
+        # 1. Build memory-aware prompt (core .md files + summary + last 6 turns)
+        full_prompt = brain.build_prompt(user_input)
 
-        # 2. Create the "Memory-Aware" Prompt
-        # We tell the AI to look at the history before answering.
-        full_prompt = f"""
-        Here is the conversation history so far:
-        {history_text}
-
-        Current User Request: {user_input}
-        
-        Answer the request. If the request refers to 'it' or 'that', use the history to understand what they mean.
-        """
-
-        # 3. Run the Agent with the Context
-        # We pass the full_prompt instead of just user_input
+        # 2. Run the ToolCallingAgent
         agent_response = agent.run(full_prompt)
         response_string = str(agent_response)
 
-        # 4. Save this turn to History
-        conversation_history.append({
-            'user': user_input, 
-            'ai': response_string
-        })
+        # 3. Save turn (and auto-compress when window fills)
+        brain.save_turn(user_input, response_string)
 
         return jsonify({"response": response_string})
 
@@ -276,8 +269,7 @@ def ask_agent():
 # Add a route to clear memory so you can start over
 @app.route('/reset', methods=['POST'])
 def reset_memory():
-    global conversation_history
-    conversation_history = []
+    brain.reset()
     return jsonify({"status": "Memory cleared"})
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)
