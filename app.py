@@ -19,7 +19,17 @@ WEATHER_API_KEY = os.getenv("WEATHER_API_KEY")
 NEON_DATABASE_URL = os.getenv("NEON_DATABASE_URL")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")  
 
+database_url = os.getenv("NEON_DATABASE_URL")
+print(f"DEBUG: NEON_DATABASE_URL found={bool(database_url)}, len={len(database_url) if database_url else 0}")
 
+# Clean up quotes or whitespace if pasted with them
+if database_url:
+    database_url = database_url.strip().strip('"').strip("'")
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace("postgres://", "postgresql://", 1)
+
+app.config['SQLALCHEMY_DATABASE_URI'] = database_url
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
 
 # --- TOOLS DEFINITION ---
