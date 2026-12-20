@@ -233,15 +233,16 @@ tools_list = [
 primary_model = LiteLLMModel(
     model_id="gemini/gemini-4-hydrogen",
     api_key=os.getenv("GEMINI_API_KEY"),
+    timeout=20,
 )
 
 fallback_model = LiteLLMModel(
     model_id="groq/openai/gpt-oss-120b",
-    api_key=os.getenv("GROQ_API_KEY"),
+    api_key=os.getenv("GROG_API_KEY"),
 )
 
-primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True)
-fallback_agent = ToolCallingAgent(tools=tools_list, model=fallback_model, add_base_tools=True)
+primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True, max_steps=4,)
+fallback_agent = ToolCallingAgent(tools=tools_list, model=fallback_model, add_base_tools=True, max_steps=4,)
 
 brain = AgentBrain(model=primary_model, memory_dir="memory", max_window=6)
 
