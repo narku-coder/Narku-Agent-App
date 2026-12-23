@@ -31,6 +31,56 @@ if database_url:
 app.config['SQLALCHEMY_DATABASE_URI'] = database_url
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db = SQLAlchemy(app)
+def save_message_to_db(role: str, content: str, thread_id: str = "default"):
+    """Persists a single message to Neon PostgreSQL."""
+    with app.app_context():
+        db.session.execute(
+            text(
+                "INSERT INTO chat_messages (thread_id, role, content) "
+                "VALUES (:thread_id, :role, :content)"
+            ),
+            {"thread_id": thread_id, "role": role, "content": content},
+        )
+        db.session.commit()
+
+@tool
+def search_chat_history(query: str, limit: int = 5) -> str:
+    """
+    Searches past conversation history stored in the PostgreSQL database.
+    Use this when the user asks about something discussed previously.
+
+    Args:
+        query: Keywords or topic to search for in past chats.
+        limit: Maximum number of matching messages to return (default 5).
+
+    Returns:
+        str: Matching past messages with timestamps and thread IDs.
+    """
+    try:
+        with app.app_context():
+            result = db.session.execute(
+                text("""
+                    SELECT thread_id, role, content, created_at,
+                           ts_rank(search_vector, websearch_to_tsquery('english', :q)) AS rank
+                    FROM chat_messages
+                    WHERE search_vector @@ websearch_to_tsquery('english', :q)
+                    ORDER BY rank DESC, created_at DESC
+                    LIMIT :limit
+                """),
+                {"q": query, "limit": limit},
+            )
+            rows = result.fetchall()
+            if not rows:
+                return f"No past messages found matching '{query}'."
+
+            matches = []
+            for row in rows:
+                ts = row.created_at.strftime("%Y-%m-%d %H:%M") if row.created_at else "unknown"
+                matches.append(f"[{ts} | thread:{row.thread_id} | {row.role}]: {row.content}")
+            return "\n\n".join(matches)
+
+    except Exception as e:
+        return f"Error searching chat history: {e}"
 
 # --- TOOLS DEFINITION ---
 @tool
@@ -228,6 +278,7 @@ tools_list = [
     currency_exchange_tool,
     get_dnd_info,
     query_database,
+    search_chat_history,
 ]
 
 primary_model = LiteLLMModel(
@@ -256,6 +307,7 @@ conversation_history = []
 @app.route('/ask', methods=['POST'])
 def ask_agent():
     user_input = request.form.get('query')
+    thread_id = request.form.get('thread_id', 'default')
     if not user_input:
         return jsonify({"response": "Please enter a valid query."})
 
@@ -271,6 +323,9 @@ def ask_agent():
         response_string = str(agent_response)
         brain.save_turn(user_input, response_string)
 
+        save_message_to_db("user", user_input, thread_id)
+        save_message_to_db("assistant", response_string, thread_id)
+        
         return jsonify({"response": response_string})
 
     except Exception as e:
@@ -281,5 +336,33 @@ def ask_agent():
 def reset_memory():
     brain.reset()
     return jsonify({"status": "Memory cleared"})
+
+@app.route('/history/search', methods=['GET'])
+def history_search():
+    q = request.args.get('q', '').strip()
+    if not q:
+        return jsonify({"results": []})
+
+    result = db.session.execute(
+        text("""
+            SELECT id, thread_id, role, content, created_at
+            FROM chat_messages
+            WHERE search_vector @@ websearch_to_tsquery('english', :q)
+            ORDER BY created_at DESC
+            LIMIT 20
+        """),
+        {"q": q},
+    )
+    rows = [
+        {
+            "id": r.id,
+            "thread_id": r.thread_id,
+            "role": r.role,
+            "content": r.content,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in result.fetchall()
+    ]
+    return jsonify({"results": rows})
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)
