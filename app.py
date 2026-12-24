@@ -36,7 +36,7 @@ def save_message_to_db(role: str, content: str, thread_id: str = "default"):
     with app.app_context():
         db.session.execute(
             text(
-                "INSERT INTO chat_messages (thread_id, role, content) "
+                "INSERT INTO public."ChatHistory" (thread_id, role, content) "
                 "VALUES (:thread_id, :role, :content)"
             ),
             {"thread_id": thread_id, "role": role, "content": content},
@@ -62,7 +62,7 @@ def search_chat_history(query: str, limit: int = 5) -> str:
                 text("""
                     SELECT thread_id, role, content, created_at,
                            ts_rank(search_vector, websearch_to_tsquery('english', :q)) AS rank
-                    FROM chat_messages
+                    FROM public."ChatHistory"
                     WHERE search_vector @@ websearch_to_tsquery('english', :q)
                     ORDER BY rank DESC, created_at DESC
                     LIMIT :limit
@@ -376,7 +376,7 @@ def history_search():
     result = db.session.execute(
         text("""
             SELECT id, thread_id, role, content, created_at
-            FROM chat_messages
+            FROM public."ChatHistory"
             WHERE search_vector @@ websearch_to_tsquery('english', :q)
             ORDER BY created_at DESC
             LIMIT 20
