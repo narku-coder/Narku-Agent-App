@@ -255,6 +255,7 @@ def query_database(sql_query: str) -> str:
     try:
         # We need the app_context because SQLAlchemy requires it to execute queries outside of web routes
         with app.app_context():
+            db.session.execute(text("SET search_path TO public, sql3813577;"))
             result = db.session.execute(text(sql_query))
             
             # If the agent is asking for data (SELECT), fetch and return the rows
