@@ -312,12 +312,18 @@ primary_model = LiteLLMModel(
 )
 
 fallback_model = LiteLLMModel(
-    model_id="groq/openai/gpt-oss-120b",
+    model_id="groq/llama-3.3-70b-versatile",
     api_key=os.getenv("GROG_API_KEY"),
 )
 
-primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True, max_steps=8,)
-fallback_agent = ToolCallingAgent(tools=tools_list, model=fallback_model, add_base_tools=True, max_steps=8,)
+primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True, max_steps=8,instructions=(
+        "Always return your final response to the user by calling the `final_answer` tool. "
+        "Never output plain text directly without calling a tool."
+    ),)
+fallback_agent = ToolCallingAgent(tools=tools_list, model=fallback_model, add_base_tools=True, max_steps=8,instructions=(
+        "Always return your final response to the user by calling the `final_answer` tool. "
+        "Never output plain text directly without calling a tool."
+    ),)
 
 brain = AgentBrain(model=primary_model, memory_dir="memory", max_window=6)
 
