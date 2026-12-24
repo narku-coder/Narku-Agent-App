@@ -241,13 +241,26 @@ def get_dnd_info(category: str, item_name: str = None) -> str:
 @tool
 def query_database(sql_query: str) -> str:
     """
-    Executes a SQL query on the connected Neon PostgreSQL database.
-    
+    Executes a read-only SQL SELECT query against the Neon PostgreSQL database (neondb).
+    Use this FIRST for any question about chat history, D&D rules/features, board games, books, CDs, or video games.
+    Do NOT waste a step running information_schema discovery queries—use these exact schema-qualified table names:
+
+    - public schema (PascalCase — ALWAYS double-quote these table names):
+      * public."ChatHistory"
+      * public."ClassFeatures"
+      * public."Feats"
+
+    - sql3813577 schema (all lowercase):
+      * sql3813577.boardgames
+      * sql3813577.booktable
+      * sql3813577.cdtable
+      * sql3813577.videogames
+
     Args:
-        sql_query: The raw SQL query to execute (e.g., 'SELECT * FROM users').
-        
+        sql_query: The SQL SELECT query to execute. Always use schema-qualified names and double-quote PascalCase tables (e.g., SELECT * FROM public."Feats" LIMIT 5; or SELECT * FROM sql3813577.booktable LIMIT 5;).
+
     Returns:
-        str: A string representation of the data returned by the database, or an error message.
+        str: The query results formatted as text.
     """
     try:
         cleaned_sql = sql_query.replace(
@@ -303,8 +316,8 @@ fallback_model = LiteLLMModel(
     api_key=os.getenv("GROG_API_KEY"),
 )
 
-primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True, max_steps=4,)
-fallback_agent = ToolCallingAgent(tools=tools_list, model=fallback_model, add_base_tools=True, max_steps=4,)
+primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True, max_steps=8,)
+fallback_agent = ToolCallingAgent(tools=tools_list, model=fallback_model, add_base_tools=True, max_steps=8,)
 
 brain = AgentBrain(model=primary_model, memory_dir="memory", max_window=6)
 
