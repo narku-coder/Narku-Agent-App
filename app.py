@@ -31,7 +31,7 @@ if database_url:
 app.config['SQLALCHEMY_DATABASE_URI'] = database_url
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
-    "connect_args": {"options": "-c search_path=public,sql3813577"}
+    "connect_args": {"options": "-c search_path=public, sql3813577"}
 }
 db = SQLAlchemy(app)
 def save_message_to_db(role: str, content: str, thread_id: str = "default"):
