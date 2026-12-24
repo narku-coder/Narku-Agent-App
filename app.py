@@ -253,10 +253,20 @@ def query_database(sql_query: str) -> str:
         str: A string representation of the data returned by the database, or an error message.
     """
     try:
+        cleaned_sql = sql_query.replace(
+            "table_schema = 'public'",
+            "table_schema NOT IN ('pg_catalog', 'information_schema')"
+        ).replace(
+            "table_schema='public'",
+            "table_schema NOT IN ('pg_catalog', 'information_schema')"
+        )
+
+        print(f"[DB TOOL] Original: {sql_query}", flush=True)
+        print(f"[DB TOOL] Executed: {cleaned_sql}", flush=True)
         # We need the app_context because SQLAlchemy requires it to execute queries outside of web routes
         with app.app_context():
             db.session.execute(text("SET search_path TO public, sql3813577;"))
-            result = db.session.execute(text(sql_query))
+            result = db.session.execute(text(cleaned_sql))
             
             # If the agent is asking for data (SELECT), fetch and return the rows
             if sql_query.strip().upper().startswith("SELECT"):
