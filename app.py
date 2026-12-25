@@ -312,7 +312,7 @@ primary_model = LiteLLMModel(
 )
 
 fallback_model = LiteLLMModel(
-    model_id="groq/llama-3.3-70b-versatile",
+    model_id="groq/openai/gpt-oss-20b",
     api_key=os.getenv("GROG_API_KEY"),
 )
 
