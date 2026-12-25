@@ -309,11 +309,14 @@ primary_model = LiteLLMModel(
     model_id="gemini/gemini-4-hydrogen",
     api_key=os.getenv("GEMINI_API_KEY"),
     timeout=20,
+    temperature=0.0,
 )
 
 fallback_model = LiteLLMModel(
     model_id="groq/openai/gpt-oss-20b",
     api_key=os.getenv("GROG_API_KEY"),
+    timeout=20,
+    temperature=0.0,
 )
 
 primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True, max_steps=8,instructions=(
