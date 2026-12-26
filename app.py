@@ -8,6 +8,8 @@ from flask_sqlalchemy import SQLAlchemy
 from smolagents import ToolCallingAgent, LiteLLMModel, tool 
 from sqlalchemy import text
 from brain import AgentBrain
+from pathlib import Path
+from kb_tool import KnowledgeBaseTool
 
 app = Flask(__name__)
 
@@ -18,6 +20,8 @@ STOCK_API_KEY = os.getenv("STOCK_API_KEY")
 WEATHER_API_KEY = os.getenv("WEATHER_API_KEY")
 NEON_DATABASE_URL = os.getenv("NEON_DATABASE_URL")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")  
+KB_DIR = Path(__file__).resolve().parent / "knowledge_base"
+kb_tool = KnowledgeBaseTool(kb_dir=KB_DIR)
 
 database_url = os.getenv("NEON_DATABASE_URL")
 print(f"DEBUG: NEON_DATABASE_URL found={bool(database_url)}, len={len(database_url) if database_url else 0}")
@@ -296,6 +300,7 @@ def query_database(sql_query: str) -> str:
 
 tools_list = [
     get_my_files,
+    kb_tool,
     tavily_search,
     get_weather_info,
     get_stock_price,
@@ -318,15 +323,15 @@ fallback_model = LiteLLMModel(
     timeout=20,
     temperature=0.0,
 )
-
-primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True, max_steps=8,instructions=(
-        "Always return your final response to the user by calling the `final_answer` tool. "
-        "Never output plain text directly without calling a tool."
-    ),)
-fallback_agent = ToolCallingAgent(tools=tools_list, model=fallback_model, add_base_tools=True, max_steps=8,instructions=(
-        "Always return your final response to the user by calling the `final_answer` tool. "
-        "Never output plain text directly without calling a tool."
-    ),)
+AGENT_INSTRUCTIONS = (
+    "Use `query_database` first for catalog/inventory tables (books, CDs, board games, video games) "
+    "and `search_chat_history` for past conversations. "
+    "Use `search_knowledge_base` first for D&D character build guides, Avatar lore, and game walkthroughs. "
+    "Always return your final response to the user by calling the `final_answer` tool. "
+    "Never output plain text directly without calling a tool."
+)
+primary_agent = ToolCallingAgent(tools=tools_list, model=primary_model, add_base_tools=True, max_steps=8,instructions=AGENT_INSTRUCTIONS)
+fallback_agent = ToolCallingAgent(tools=tools_list, model=fallback_model, add_base_tools=True, max_steps=8,instructions=AGENT_INSTRUCTIONS)
 
 brain = AgentBrain(model=primary_model, memory_dir="memory", max_window=6)
 
@@ -397,5 +402,10 @@ def history_search():
         for r in result.fetchall()
     ]
     return jsonify({"results": rows})
+
+@app.route('/kb/reload', methods=['POST'])
+def reload_kb():
+    kb_tool.reload()
+    return jsonify({"status": "Knowledge base reloaded", "chunks": len(kb_tool.chunks)})
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)
