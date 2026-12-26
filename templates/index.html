@@ -11,14 +11,158 @@
             background-color: #f4f7f6;
             margin: 0;
             display: flex;
-            justify-content: center;
             height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Shell: Sidebar + Main Chat */
+        .app-shell {
+            display: flex;
+            width: 100%;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 280px;
+            flex-shrink: 0;
+            background-color: #1f2d3d;
+            color: #ecf0f1;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 16px;
+            box-sizing: border-box;
+            transition: width 0.2s ease, padding 0.2s ease;
+        }
+
+        .sidebar.collapsed {
+            width: 56px;
+            padding: 16px 8px;
+        }
+
+        .sidebar-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .sidebar-title {
+            font-weight: 600;
+            font-size: 1rem;
+            white-space: nowrap;
+        }
+
+        .sidebar.collapsed .sidebar-title,
+        .sidebar.collapsed .sidebar-body {
+            display: none;
+        }
+
+        .sidebar-toggle {
+            background: rgba(255, 255, 255, 0.12);
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            padding: 6px 10px;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+
+        .sidebar-body {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .sidebar-btn {
+            width: 100%;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 0.95rem;
+            cursor: pointer;
+            text-align: left;
+            color: #fff;
+        }
+
+        .new-chat-btn {
+            background-color: #007bff;
+        }
+
+        .new-chat-btn:hover {
+            background-color: #0062cc;
+        }
+
+        .clear-chat-btn {
+            background-color: #e74c3c;
+            margin-top: auto;
+        }
+
+        .clear-chat-btn:hover {
+            background-color: #c0392b;
+        }
+
+        .search-form {
+            display: flex;
+            gap: 6px;
+        }
+
+        .search-input {
+            flex: 1;
+            min-width: 0;
+            padding: 8px 10px;
+            border-radius: 6px;
+            border: none;
+            font-size: 0.9rem;
+            outline: none;
+        }
+
+        .search-btn {
+            background-color: #28a745;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            padding: 8px 10px;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+
+        .search-results {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding-right: 2px;
+        }
+
+        .search-result-item {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 8px;
+            padding: 8px 10px;
+            color: #f4f7f6;
+            font-size: 0.85rem;
+            text-align: left;
+            cursor: pointer;
+            line-height: 1.35;
+        }
+
+        .search-result-item:hover {
+            background: rgba(255, 255, 255, 0.16);
+        }
+
+        .search-status {
+            font-size: 0.82rem;
+            color: #bdc3c7;
         }
 
         /* Main Chat Container */
         .chat-container {
-            width: 100%;
-            max-width: 800px;
+            flex: 1;
+            min-width: 0;
             display: flex;
             flex-direction: column;
             background: white;
@@ -37,13 +181,9 @@
             align-items: center;
         }
 
-        .reset-btn {
-            background-color: #e74c3c;
-            color: white;
-            border: none;
-            padding: 8px 12px;
-            border-radius: 5px;
-            cursor: pointer;
+        .session-label {
+            font-size: 0.8rem;
+            opacity: 0.85;
         }
 
         /* Chat History Area */
@@ -63,6 +203,7 @@
             border-radius: 20px;
             line-height: 1.5;
             word-wrap: break-word;
+            white-space: pre-wrap;
         }
 
         /* User Message (Right aligned, Blue) */
@@ -117,25 +258,87 @@
 </head>
 <body>
 
-<div class="chat-container">
-    <div class="chat-header">
-        <span>Narku AI Agent</span>
-        <button class="reset-btn" onclick="resetChat()">Clear Memory</button>
-    </div>
+<div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Chat navigation">
+        <div class="sidebar-header">
+            <span class="sidebar-title">History &amp; Controls</span>
+            <button type="button" class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()">Hide</button>
+        </div>
 
-    <div class="chat-box" id="chat-box">
-        <div class="message ai-message">Hello! How can I help you today?</div>
-    </div>
+        <div class="sidebar-body">
+            <button type="button" class="sidebar-btn new-chat-btn" onclick="startNewChat()">+ New Chat</button>
 
-    <div class="input-area">
-        <input type="text" id="user-input" placeholder="Ask anything..." onkeypress="handleKeyPress(event)">
-        <button class="send-btn" onclick="sendMessage()">Send</button>
+            <form class="search-form" onsubmit="searchHistory(event)">
+                <input
+                    type="search"
+                    id="history-search-input"
+                    class="search-input"
+                    placeholder="Search history..."
+                    autocomplete="off"
+                >
+                <button type="submit" class="search-btn">Go</button>
+            </form>
+
+            <div id="search-results" class="search-results" aria-live="polite"></div>
+
+            <button type="button" class="sidebar-btn clear-chat-btn" onclick="resetChat()">Clear Current Chat</button>
+        </div>
+    </aside>
+
+    <div class="chat-container">
+        <div class="chat-header">
+            <span>Narku AI Agent</span>
+            <span class="session-label" id="session-label"></span>
+        </div>
+
+        <div class="chat-box" id="chat-box">
+            <div class="message ai-message">Hello! How can I help you today?</div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="Ask anything..." onkeypress="handleKeyPress(event)">
+            <button type="button" class="send-btn" onclick="sendMessage()">Send</button>
+        </div>
     </div>
 </div>
 
 <script>
+    // Match these to the exact routes in app.py
+    const SEARCH_ENDPOINT = '/history/search';
+    const RESET_ENDPOINT = '/reset';
+
     const chatBox = document.getElementById('chat-box');
     const userInput = document.getElementById('user-input');
+    const searchInput = document.getElementById('history-search-input');
+    const searchResultsEl = document.getElementById('search-results');
+    const sessionLabelEl = document.getElementById('session-label');
+    const sidebarEl = document.getElementById('sidebar');
+    const sidebarToggleEl = document.getElementById('sidebar-toggle');
+
+    let currentSessionId = createSessionId();
+    updateSessionLabel();
+
+    function createSessionId() {
+        return (crypto.randomUUID ? crypto.randomUUID() : `session-${Date.now()}`).slice(0, 8);
+    }
+
+    function updateSessionLabel() {
+        sessionLabelEl.textContent = `Session: ${currentSessionId}`;
+    }
+
+    function toggleSidebar() {
+        const isCollapsed = sidebarEl.classList.toggle('collapsed');
+        sidebarToggleEl.textContent = isCollapsed ? 'Show' : 'Hide';
+    }
+
+    // Start a fresh UI thread without wiping persisted database history
+    function startNewChat() {
+        currentSessionId = createSessionId();
+        updateSessionLabel();
+        searchResultsEl.innerHTML = '';
+        searchInput.value = '';
+        chatBox.innerHTML = '<div class="message ai-message">Started a new chat. How can I help you today?</div>';
+    }
 
     // Allow pressing "Enter" to send
     function handleKeyPress(event) {
@@ -148,17 +351,15 @@
         const text = userInput.value.trim();
         if (!text) return;
 
-        // 1. Display User Message instantly
         appendMessage(text, 'user-message');
-        userInput.value = ''; // Clear input field
+        userInput.value = '';
 
-        // Create a temporary "typing..." indicator
-        const loadingId = appendMessage("Thinking...", 'ai-message');
+        const loadingId = appendMessage('Thinking...', 'ai-message');
 
         try {
-            // 2. Send data to your Flask backend
             const formData = new URLSearchParams();
             formData.append('query', text);
+            formData.append('session_id', currentSessionId);
 
             const response = await fetch('/ask', {
                 method: 'POST',
@@ -168,37 +369,87 @@
 
             const data = await response.json();
 
-            // 3. Remove "Thinking..." and display actual AI response
             document.getElementById(loadingId).remove();
             appendMessage(data.response, 'ai-message');
-
         } catch (error) {
             document.getElementById(loadingId).remove();
-            appendMessage("Error: Could not connect to server.", 'ai-message');
+            appendMessage('Error: Could not connect to server.', 'ai-message');
         }
     }
 
-    // Helper function to create chat bubbles
     function appendMessage(text, className) {
         const msgDiv = document.createElement('div');
         msgDiv.className = `message ${className}`;
         msgDiv.textContent = text;
-        
-        // Assign a unique ID just in case we need to remove it (like the loading state)
-        const uniqueId = 'msg-' + Date.now();
+
+        const uniqueId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         msgDiv.id = uniqueId;
 
         chatBox.appendChild(msgDiv);
-        
-        // Auto-scroll to the bottom
         chatBox.scrollTop = chatBox.scrollHeight;
-        
+
         return uniqueId;
     }
 
-    // Function to hook into your Flask /reset route
+    async function searchHistory(event) {
+        event.preventDefault();
+        const query = searchInput.value.trim();
+        if (!query) {
+            searchResultsEl.innerHTML = '';
+            return;
+        }
+
+        searchResultsEl.innerHTML = '<div class="search-status">Searching...</div>';
+
+        try {
+            const url = new URL(SEARCH_ENDPOINT, window.location.origin);
+            url.searchParams.set('q', query);
+
+            const response = await fetch(url.toString());
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            const data = await response.json();
+            const items = Array.isArray(data) ? data : (data.results ?? data.history ?? data.messages ?? []);
+            renderSearchResults(items);
+        } catch (err) {
+            searchResultsEl.innerHTML = `<div class="search-status">Search failed: ${err.message}</div>`;
+        }
+    }
+
+    function renderSearchResults(items) {
+        searchResultsEl.innerHTML = '';
+        if (!items.length) {
+            searchResultsEl.innerHTML = '<div class="search-status">No matching messages.</div>';
+            return;
+        }
+
+        for (const item of items) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'search-result-item';
+
+            const role = item.role ? `${item.role}: ` : '';
+            const content = item.content ?? item.message ?? item.query ?? item.response ?? JSON.stringify(item);
+            btn.textContent = `${role}${content}`.slice(0, 140);
+
+            btn.addEventListener('click', () => {
+                appendMessage(`[History Match] ${content}`, 'ai-message');
+            });
+
+            searchResultsEl.appendChild(btn);
+        }
+    }
+
+    // Hook into your Flask /reset route to clear current chat/memory
     async function resetChat() {
-        await fetch('/reset', { method: 'POST' });
+        const response = await fetch(RESET_ENDPOINT, { method: 'POST' });
+        if (!response.ok) {
+            appendMessage('Error: Could not clear chat memory.', 'ai-message');
+            return;
+        }
+        searchResultsEl.innerHTML = '';
         chatBox.innerHTML = '<div class="message ai-message">Memory cleared. How can I help you?</div>';
     }
 </script>
